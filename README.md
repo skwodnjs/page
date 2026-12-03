@@ -1,6 +1,6 @@
 # Page
 
-개인용 React 앱 허브: 금융 관리 · 단어/문장 · 메모 · 일상.
+개인용 React 앱 허브: 금융 관리 · 메모 · 일상.
 배포는 Cloudflare Workers, 로그인과 메모·일상 데이터는 Firebase Authentication / Cloud Firestore를 사용합니다.
 
 ## 설치 및 실행
