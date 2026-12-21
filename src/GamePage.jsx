@@ -40,7 +40,6 @@ export default function GamePage({go}){
   useEffect(()=>{try{return watchRecords(r=>{setRecords(r);setLoaded(true);setLoadError('')},()=>{setLoadError('게임 기록을 불러오지 못했습니다.');setLoaded(true)})}catch{setLoadError('게임 기록을 불러오지 못했습니다.');setLoaded(true)}},[]);
   const resume=d=>{setDraft(d);setDialog(null);go('/game/hunt/'+d.date)};
   const begin=()=>{if(!loaded||loadError)return;try{const existing=readDraft();if(existing){setDraft(existing);setDialog('draft');return}resume(newDraft(selected,defaults))}catch{setDraftError('임시 기록을 생성하지 못했습니다.');setDialog(null)}};
-  const discard=()=>{if(!draft||!window.confirm('임시 사냥 기록을 삭제할까요?'))return;try{clearDraft(draft.id);setDraft(null);setDialog(null)}catch{setDraftError('임시 기록을 삭제하지 못했습니다.')}};
   const dayRecords=records.filter(r=>r.date===selected&&r.type==='hunt').sort((a,b)=>String(a.startAt).localeCompare(String(b.startAt)));
   const choose=k=>{setSelected(k);setMonth(dateOf(k))};
   const move=n=>setMonth(d=>new Date(d.getFullYear(),d.getMonth()+n,1,12));
@@ -56,7 +55,6 @@ export default function GamePage({go}){
     <div className="section-head daily-section-head"><div><div className="eyebrow">GAME</div><h1>게임</h1></div></div>
     <div className="daily-topline"><div><h2>메이플스토리</h2><p>날짜별 사냥 및 보스 기록</p></div><button className="btn outline small" disabled={!loaded||!!loadError} onClick={openSettings}><Settings size={15}/> 기본 캐릭터 설정</button></div>
     {draftError&&<p role="alert">{draftError}</p>}
-    {draft&&<section className="panel" style={{marginBottom:16}}><div className="panelhead"><div><h3>작성 중인 사냥 기록</h3><p className="subtle small-text">{draft.date} · 임시 저장됨</p></div><div style={{display:'flex',gap:8}}><button className="btn outline small" onClick={discard}>삭제</button><button className="btn primary small" onClick={()=>resume(draft)}>이어서 작성</button></div></div></section>}
     <div className="daily-main-layout">
       <section className="daily-calendar-card">
         <div className="daily-calendar-head"><h3>{y}년 {m+1}월</h3><div className="daily-nav-controls"><button onClick={()=>move(-1)} aria-label="이전 달"><ChevronLeft size={18}/></button><button onClick={()=>move(1)} aria-label="다음 달"><ChevronRight size={18}/></button></div></div>
