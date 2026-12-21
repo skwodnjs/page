@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {ChevronLeft,ChevronRight,Plus,Monitor,Swords,Target,X} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Plus,Swords,Target,X} from 'lucide-react';
 import './daily.css';
 import HuntPage from './HuntPage.jsx';
 
@@ -17,9 +17,9 @@ export default function GamePage({go}){
   const y=month.getFullYear(),m=month.getMonth();
   const days=[...Array(new Date(y,m,1).getDay()).fill(null),...Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>i+1)];
   useEffect(()=>{if(!dialog)return;const fn=e=>{if(e.key==='Escape')setDialog(null)};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[dialog]);
-  if(huntDate)return <HuntPage key={huntDate} date={huntDate} go={go}/>;
+  if(huntDate)return <HuntPage key={huntDate} date={huntDate} go={go} BlackScreen={BlackScreen}/>;
   return <div className="daily-page">
-    <div className="section-head daily-section-head"><div><div className="eyebrow">GAME</div><h1>게임</h1></div><button className="btn outline small" onClick={()=>go('/game/black-screen')}><Monitor size={15}/> 검정 화면</button></div>
+    <div className="section-head daily-section-head"><div><div className="eyebrow">GAME</div><h1>게임</h1></div></div>
     <div className="daily-topline"><div><h2>메이플스토리</h2><p>날짜별 사냥 및 보스 기록</p></div></div>
     <div className="daily-main-layout">
       <section className="daily-calendar-card">
@@ -40,12 +40,12 @@ export default function GamePage({go}){
     </div></div>}
   </div>
 }
-export function BlackScreen({go}){
+export function BlackScreen({go,onClose}){
   useEffect(()=>{
     const handler=async e=>{
       if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
       if(e.code==='KeyF'){e.preventDefault();try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
-      if(e.code==='KeyB'){if(document.fullscreenElement)try{await document.exitFullscreen()}catch{}go('/game')}
+      if(e.code==='KeyB'){if(document.fullscreenElement)try{await document.exitFullscreen()}catch{}if(onClose)onClose();else go('/game')}
     };
     window.addEventListener('keydown',handler);
     return()=>{window.removeEventListener('keydown',handler);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
