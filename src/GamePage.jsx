@@ -1,9 +1,9 @@
 import React,{useEffect,useState} from 'react';
-import {ChevronLeft,ChevronRight,Plus,Swords,Target,X} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Plus,Swords,Target,X,Settings} from 'lucide-react';
 import './daily.css';
 import './game.css';
 import HuntPage from './HuntPage.jsx';
-import {readDraft,newDraft,clearDraft,watchRecords} from './gameRecords.js';
+import {readDraft,newDraft,clearDraft,watchRecords,saveCharacterDefaults} from './gameRecords.js';
 
 const pad=n=>String(n).padStart(2,'0');
 const keyOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -30,19 +30,23 @@ export default function GamePage({go}){
   const [loadError,setLoadError]=useState('');
   const [draftError,setDraftError]=useState('');
   const [draft,setDraft]=useState(null);
+  const defaults=records.find(r=>r.id==='character-defaults'&&r.type==='settings')||{};
+  const [character,setCharacter]=useState({characterName:'',characterJob:''});
+  const [settingsSaving,setSettingsSaving]=useState(false);
+  const [settingsError,setSettingsError]=useState('');
+  const openSettings=()=>{setCharacter({characterName:defaults.characterName||'',characterJob:defaults.characterJob||''});setSettingsError('');setDialog('settings')};
+  const saveSettings=async()=>{if(settingsSaving)return;setSettingsSaving(true);setSettingsError('');try{await saveCharacterDefaults(character);setDialog(null)}catch{setSettingsError('기본 캐릭터 설정을 저장하지 못했습니다. 다시 시도해 주세요.')}finally{setSettingsSaving(false)}};
   useEffect(()=>{try{setDraft(readDraft())}catch{setDraftError('임시 기록을 읽을 수 없습니다. 브라우저 저장소를 확인해 주세요.')}},[huntDate,editId]);
   useEffect(()=>{try{return watchRecords(r=>{setRecords(r);setLoaded(true);setLoadError('')},()=>{setLoadError('게임 기록을 불러오지 못했습니다.');setLoaded(true)})}catch{setLoadError('게임 기록을 불러오지 못했습니다.');setLoaded(true)}},[]);
   const resume=d=>{setDraft(d);setDialog(null);go('/game/hunt/'+d.date)};
-  const begin=()=>{try{const existing=readDraft();if(existing){setDraft(existing);setDialog('draft');return}resume(newDraft(selected))}catch{setDraftError('임시 기록을 생성하지 못했습니다.');setDialog(null)}};
+  const begin=()=>{if(!loaded||loadError)return;try{const existing=readDraft();if(existing){setDraft(existing);setDialog('draft');return}resume(newDraft(selected,defaults))}catch{setDraftError('임시 기록을 생성하지 못했습니다.');setDialog(null)}};
   const discard=()=>{if(!draft||!window.confirm('임시 사냥 기록을 삭제할까요?'))return;try{clearDraft(draft.id);setDraft(null);setDialog(null)}catch{setDraftError('임시 기록을 삭제하지 못했습니다.')}};
   const dayRecords=records.filter(r=>r.date===selected&&r.type==='hunt').sort((a,b)=>String(a.startAt).localeCompare(String(b.startAt)));
-  const totals=labels.map((_,i)=>{const values=dayRecords.map(r=>metrics(r)[i]);return values.some(v=>v===null)?null:values.reduce((a,b)=>a+b,0)});
-  const lastRecord=dayRecords.reduce((last,r)=>!last||String(r.endAt)>String(last.endAt)?r:last,null);
   const choose=k=>{setSelected(k);setMonth(dateOf(k))};
   const move=n=>setMonth(d=>new Date(d.getFullYear(),d.getMonth()+n,1,12));
   const y=month.getFullYear(),m=month.getMonth();
   const days=[...Array(new Date(y,m,1).getDay()).fill(null),...Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>i+1)];
-  useEffect(()=>{if(!dialog)return;const fn=e=>{if(e.key==='Escape')setDialog(null)};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[dialog]);
+  useEffect(()=>{if(!dialog)return;const fn=e=>{if(e.key==='Escape'&&!settingsSaving)setDialog(null)};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[dialog,settingsSaving]);
   if(huntDate){
     const record=editId?records.find(r=>r.id===editId&&r.type==='hunt'&&r.date===huntDate):draft?.date===huntDate?draft:null;
     if(record)return <HuntPage key={record.id} date={huntDate} go={p=>{choose(huntDate);go(p)}} BlackScreen={BlackScreen} record={record} isEdit={!!editId}/>;
@@ -50,14 +54,9 @@ export default function GamePage({go}){
   }
   return <div className="daily-page">
     <div className="section-head daily-section-head"><div><div className="eyebrow">GAME</div><h1>게임</h1></div></div>
-    <div className="daily-topline"><div><h2>메이플스토리</h2><p>날짜별 사냥 및 보스 기록</p></div></div>
+    <div className="daily-topline"><div><h2>메이플스토리</h2><p>날짜별 사냥 및 보스 기록</p></div><button className="btn outline small" disabled={!loaded||!!loadError} onClick={openSettings}><Settings size={15}/> 기본 캐릭터 설정</button></div>
     {draftError&&<p role="alert">{draftError}</p>}
     {draft&&<section className="panel" style={{marginBottom:16}}><div className="panelhead"><div><h3>작성 중인 사냥 기록</h3><p className="subtle small-text">{draft.date} · 임시 저장됨</p></div><div style={{display:'flex',gap:8}}><button className="btn outline small" onClick={discard}>삭제</button><button className="btn primary small" onClick={()=>resume(draft)}>이어서 작성</button></div></div></section>}
-    <section className="game-summary">
-      <div className="game-summary-head"><h3>일일 사냥 요약</h3><span>{selected}</span></div>
-      <div className="daily-overview game-overview">{['총 사냥 시간','획득 메소',...labels.slice(1)].map((label,i)=><div key={label}><span>{label}</span><strong>{!loaded||loadError?'—':i===0?duration(dayRecords.reduce((sum,r)=>sum+minutes(r),0)):fmt(totals[i-1])}</strong></div>)}</div>
-      <div className="game-exp-summary"><span>경험치 변화</span><strong>{!loaded||loadError||!dayRecords.length?'—':exp(dayRecords[0].before)+' → '+exp(lastRecord?.after)}</strong></div>
-    </section>
     <div className="daily-main-layout">
       <section className="daily-calendar-card">
         <div className="daily-calendar-head"><h3>{y}년 {m+1}월</h3><div className="daily-nav-controls"><button onClick={()=>move(-1)} aria-label="이전 달"><ChevronLeft size={18}/></button><button onClick={()=>move(1)} aria-label="다음 달"><ChevronRight size={18}/></button></div></div>
@@ -71,13 +70,14 @@ export default function GamePage({go}){
         <div className="daily-timeline-head" style={{borderTop:'1px solid var(--line)',alignItems:'center'}}><h3>게임 기록</h3><button className="textlink" onClick={()=>setDialog('choose')}><Plus size={15}/> 추가</button></div>
         {loadError?<div className="empty" role="alert">{loadError}</div>:!loaded?<div className="empty">불러오는 중…</div>:dayRecords.length===0?<div className="empty">기록된 내용이 없습니다.</div>:<div className="game-record-list">{dayRecords.map(r=><button key={r.id} className="game-record" onClick={()=>go('/game/hunt/'+r.date+'/'+r.id)}>
           <div className="game-record-head"><strong><Target size={15}/> 사냥 기록</strong><span>{time(r.startAt)} – {time(r.endAt)} · {duration(minutes(r))}</span><ChevronRight size={14}/></div>
+          {(r.characterName||r.characterJob)&&<div style={{fontSize:13,fontWeight:600,overflowWrap:"anywhere"}}>{r.characterName||"—"}{r.characterJob&&<span className="subtle" style={{fontWeight:400}}> · {r.characterJob}</span>}</div>}
           <div className="game-record-exp"><span>경험치</span><span>{exp(r.before)} → {exp(r.after)}</span></div>
           <div className="game-record-metrics">{metrics(r).map((v,i)=><div key={labels[i]}><span>{labels[i]}</span><strong>{gain(v)}</strong></div>)}</div>
         </button>)}</div>}
       </section>
     </div>
-    {dialog&&<div className="overlay" onMouseDown={()=>setDialog(null)}><div className="modal" role="dialog" aria-modal="true" aria-label="기록 추가" onMouseDown={e=>e.stopPropagation()}><div className="modalhead"><h2>{dialog==='choose'?'기록 추가':dialog==='draft'?'작성 중인 사냥 기록':'보스 기록'}</h2><button className="iconbtn" aria-label="닫기" onClick={()=>setDialog(null)}><X size={18}/></button></div>
-      {dialog==='choose'?<div className="fields"><button className="btn outline" onClick={begin}><Target size={17}/> 사냥 기록</button><button className="btn outline" onClick={()=>setDialog('boss')}><Swords size={17}/> 보스 기록</button></div>:dialog==='draft'?<div className="fields"><p className="subtle">{draft?.date}의 임시 기록이 남아 있습니다.</p><button className="btn primary" onClick={()=>resume(draft)}>이어서 작성</button><button className="btn outline" onClick={()=>{if(!window.confirm('기존 임시 기록을 삭제하고 새로 작성할까요?'))return;try{resume(newDraft(selected))}catch{setDraftError('임시 기록을 생성하지 못했습니다.');setDialog(null)}}}>기존 기록 삭제 후 새로 작성</button><button className="btn outline" onClick={()=>setDialog(null)}>취소</button></div>:<><p className="subtle">기록 입력 기능은 추후 추가될 예정입니다.</p><div className="modal-buttons"><button className="btn outline" onClick={()=>setDialog('choose')}>뒤로</button></div></>}
+    {dialog&&<div className="overlay" onMouseDown={()=>{if(!settingsSaving)setDialog(null)}}><div className="modal" role="dialog" aria-modal="true" aria-label={dialog==='settings'?'기본 캐릭터 설정':'기록 추가'} onMouseDown={e=>e.stopPropagation()}><div className="modalhead"><h2>{dialog==='settings'?'기본 캐릭터 설정':dialog==='choose'?'기록 추가':dialog==='draft'?'작성 중인 사냥 기록':'보스 기록'}</h2><button className="iconbtn" aria-label="닫기" disabled={settingsSaving} onClick={()=>setDialog(null)}><X size={18}/></button></div>
+      {dialog==='settings'?<div className="fields"><p className="subtle small-text">새로운 사냥 기록에 자동으로 입력됩니다.</p><label className="field"><span>캐릭터 이름</span><input disabled={settingsSaving} value={character.characterName} onChange={e=>setCharacter(c=>({...c,characterName:e.target.value}))}/></label><label className="field"><span>직업</span><input disabled={settingsSaving} value={character.characterJob} onChange={e=>setCharacter(c=>({...c,characterJob:e.target.value}))}/></label>{settingsError&&<p role="alert">{settingsError}</p>}<div className="modal-buttons"><button className="btn outline" disabled={settingsSaving} onClick={()=>setDialog(null)}>취소</button><button className="btn primary" disabled={settingsSaving} onClick={saveSettings}>{settingsSaving?'저장 중…':'저장'}</button></div></div>:dialog==='choose'?<div className="fields"><button className="btn outline" onClick={begin}><Target size={17}/> 사냥 기록</button><button className="btn outline" onClick={()=>setDialog('boss')}><Swords size={17}/> 보스 기록</button></div>:dialog==='draft'?<div className="fields"><p className="subtle">{draft?.date}의 임시 기록이 남아 있습니다.</p><button className="btn primary" onClick={()=>resume(draft)}>이어서 작성</button><button className="btn outline" onClick={()=>{if(!window.confirm('기존 임시 기록을 삭제하고 새로 작성할까요?'))return;try{resume(newDraft(selected,defaults))}catch{setDraftError('임시 기록을 생성하지 못했습니다.');setDialog(null)}}}>기존 기록 삭제 후 새로 작성</button><button className="btn outline" onClick={()=>setDialog(null)}>취소</button></div>:<><p className="subtle">기록 입력 기능은 추후 추가될 예정입니다.</p><div className="modal-buttons"><button className="btn outline" onClick={()=>setDialog('choose')}>뒤로</button></div></>}
     </div></div>}
   </div>
 }
