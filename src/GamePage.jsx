@@ -2,6 +2,8 @@ import React,{useEffect,useState} from 'react';
 import {ChevronLeft,ChevronRight,Plus,Swords,Target,X,Settings} from 'lucide-react';
 import './daily.css';
 import './game.css';
+import {auth} from './firebase.js';
+import {useCloudMemo,SaveState} from './MemoPage.jsx';
 import HuntPage from './HuntPage.jsx';
 import {readDraft,newDraft,clearDraft,watchRecords,saveCharacterDefaults} from './gameRecords.js';
 
@@ -30,6 +32,7 @@ export default function GamePage({go}){
   const [loadError,setLoadError]=useState('');
   const [draftError,setDraftError]=useState('');
   const [draft,setDraft]=useState(null);
+  const {dated,loading:notesLoading,loadError:notesError,statuses,editDated,retry}=useCloudMemo(auth.currentUser?.uid,true);
   const defaults=records.find(r=>r.id==='character-defaults'&&r.type==='settings')||{};
   const [character,setCharacter]=useState({characterName:'',characterJob:''});
   const [settingsSaving,setSettingsSaving]=useState(false);
@@ -60,7 +63,7 @@ export default function GamePage({go}){
         <div className="daily-calendar-head"><h3>{y}년 {m+1}월</h3><div className="daily-nav-controls"><button onClick={()=>move(-1)} aria-label="이전 달"><ChevronLeft size={18}/></button><button onClick={()=>move(1)} aria-label="다음 달"><ChevronRight size={18}/></button></div></div>
         <div className="daily-calendar-grid">
           {['일','월','화','수','목','금','토'].map((d,i)=><span key={d} className={'daily-weekday'+(i===0?' sunday':'')}>{d}</span>)}
-          {days.map((d,i)=>{if(d===null)return <span key={'gap-'+i} aria-hidden="true"/>;const k=y+'-'+pad(m+1)+'-'+pad(d);return <button key={k} className={'daily-cal-day'+(selected===k?' selected':'')} aria-label={k+' 기록 보기'} aria-pressed={selected===k} onClick={()=>choose(k)}><span>{d}</span>{records.some(r=>r.date===k&&r.type==='hunt')&&<i className="work"/>}</button>})}
+          {days.map((d,i)=>{if(d===null)return <span key={'gap-'+i} aria-hidden="true"/>;const k=y+'-'+pad(m+1)+'-'+pad(d);return <button key={k} className={'daily-cal-day'+(selected===k?' selected':'')} aria-label={k+' 기록 보기'} aria-pressed={selected===k} onClick={()=>choose(k)}><span>{d}</span><span className="game-calendar-dots">{records.some(r=>r.date===k&&r.type==='hunt')&&<i className="work"/>}{dated[k]?.trim()&&<i className="only-timeline"/>}</span></button>})}
         </div>
       </section>
       <section className="daily-day-card">
@@ -72,6 +75,7 @@ export default function GamePage({go}){
           <div className="game-record-exp"><span>경험치</span><span>{exp(r.before)} → {exp(r.after)}</span></div>
           <div className="game-record-metrics">{metrics(r).map((v,i)=><div key={labels[i]}><span>{labels[i]}</span><strong>{gain(v)}</strong></div>)}</div>
         </button>)}</div>}
+        <div className="daily-dated-memo game-dated-memo"><div className="daily-dated-memo-head"><h3>날짜별 메모</h3>{!notesLoading&&!notesError&&<SaveState state={statuses['dated:'+selected]} onRetry={()=>retry('dated:'+selected)}/>}</div>{notesError?<p role="alert">메모를 불러오지 못했습니다. <button className="textlink" onClick={()=>location.reload()}>다시 시도</button></p>:<textarea disabled={notesLoading} aria-label={selected+' 게임 메모'} placeholder={notesLoading?'불러오는 중…':'이 날짜의 메모를 입력하세요.'} value={dated[selected]||''} onChange={e=>editDated(selected,e.target.value)}/>}</div>
       </section>
     </div>
     {dialog&&<div className="overlay" onMouseDown={()=>{if(!settingsSaving)setDialog(null)}}><div className="modal" role="dialog" aria-modal="true" aria-label={dialog==='settings'?'기본 캐릭터 설정':'기록 추가'} onMouseDown={e=>e.stopPropagation()}><div className="modalhead"><h2>{dialog==='settings'?'기본 캐릭터 설정':dialog==='choose'?'기록 추가':dialog==='draft'?'작성 중인 사냥 기록':'보스 기록'}</h2><button className="iconbtn" aria-label="닫기" disabled={settingsSaving} onClick={()=>setDialog(null)}><X size={18}/></button></div>
