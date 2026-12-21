@@ -14,27 +14,22 @@ const format=(v,d=3)=>v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDi
 function MesoInput({value,onChange}){
   const raw=value.replaceAll(',','');
   const shown=raw===''?'':formatMeso(Number(raw));
-  return <input inputMode="numeric" placeholder="0" value={shown} style={{fontSize:13}} onChange={e=>{
-    const el=e.target,typed=el.value;
-    if(!/^[0-9조억만, ]*$/.test(typed))return;
-    // A formatted balance may omit zero groups; edit its raw digits instead.
-    const digits=typed.replace(/[^0-9]/g,'');
-    const oldDigits=shown.replace(/[^0-9]/g,'');
-    let next;
-    if(typed.startsWith(shown)&&typed.length>shown.length)next=raw+typed.slice(shown.length).replace(/\D/g,'');
-    else if(typed===shown.slice(0,-1))next=raw.slice(0,-1);
-    else if(!/[조억만]/.test(typed))next=digits;
-    else {
-      const pos=el.selectionStart??typed.length;
-      const tail=typed.slice(pos).replace(/\D/g,'').length;
-      const a=oldDigits.length-tail;
-      const delta=digits.length-oldDigits.length;
-      if(delta===0)return;
-      // For interior edits use the full raw balance on focus via selection.
-      next=delta>0?raw.slice(0,Math.max(0,raw.length-tail))+digits.slice(Math.max(0,a),Math.max(0,a)+delta)+raw.slice(Math.max(0,raw.length-tail)):raw.slice(0,Math.max(0,raw.length-tail+delta))+raw.slice(Math.max(0,raw.length-tail));
-    }
-    if(next===''||Number(next)<=MAX_MESO)onChange(next===''?'':String(Number(next)));
-  }} onKeyDown={e=>{if(e.key==='Backspace'&&e.currentTarget.selectionStart===shown.length&&e.currentTarget.selectionEnd===shown.length){e.preventDefault();onChange(raw.slice(0,-1))}}}/>;
+  const [editingRaw,setEditingRaw]=useState(false);
+  const accept=next=>{if(/^\d*$/.test(next)&&(next===''||Number(next)<=MAX_MESO))onChange(next===''?'':String(Number(next)))};
+  return <input inputMode="numeric" placeholder="0" value={editingRaw?raw:shown} style={{fontSize:13}} onBlur={()=>setEditingRaw(false)} onDoubleClick={e=>{setEditingRaw(true);const el=e.currentTarget;requestAnimationFrame(()=>el.select())}} onChange={e=>{
+    const typed=e.target.value;
+    if(editingRaw){accept(typed.replaceAll(',',''));return}
+    if(typed.startsWith(shown)&&/^\d+$/.test(typed.slice(shown.length))){accept(raw+typed.slice(shown.length));return}
+    if(/^\d*$/.test(typed.replaceAll(',',''))){accept(typed.replaceAll(',',''));return}
+    if(typed===shown.slice(0,-1)){accept(raw.slice(0,-1));return}
+    // Interior changes use raw digits, avoiding ambiguity from omitted zero groups.
+    setEditingRaw(true);
+  }} onKeyDown={e=>{
+    if(editingRaw||e.ctrlKey||e.metaKey||e.altKey)return;
+    const el=e.currentTarget;
+    if(e.key==='Backspace'&&el.selectionStart===shown.length&&el.selectionEnd===shown.length){e.preventDefault();accept(raw.slice(0,-1))}
+    else if((/^\d$/.test(e.key)||e.key==='Backspace'||e.key==='Delete')&&!(el.selectionStart===shown.length&&el.selectionEnd===shown.length)&&!(el.selectionStart===0&&el.selectionEnd===shown.length)){e.preventDefault();setEditingRaw(true);requestAnimationFrame(()=>el.select())}
+  }} title="숫자 입력 · 중간 수정은 더블클릭"/>;
 }
 export default function HuntPage({date,go,BlackScreen,record,isEdit}){
   const [black,setBlack]=useState(false);
