@@ -7,8 +7,8 @@ import './memo-cloud.css';
 const isoDay=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const labelDay=s=>{const d=new Date(s+'T12:00:00');return d.toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'long'})};
 const timestampLabel=v=>v?.toDate?.()?.toLocaleDateString('ko-KR',{month:'long',day:'numeric'})||'오늘';
-const draftKey=uid=>'page-unsaved-notes-v1:'+uid;
-export function useCloudMemo(uid){
+const draftKey=(uid,game=false)=>(game?'page-unsaved-game-notes-v1:':'page-unsaved-notes-v1:')+uid;
+export function useCloudMemo(uid,game=false){
   const [dated,setDated]=useState({});
   const [notes,setNotes]=useState([]);
   const [loading,setLoading]=useState(true);
@@ -18,7 +18,7 @@ export function useCloudMemo(uid){
   const revisions=useRef({});
   const activeWrites=useRef(new Set());
   const timers=useRef({});
-  const persistDrafts=useCallback(()=>{try{const val=JSON.stringify(drafts.current);if(Object.keys(drafts.current).length)localStorage.setItem(draftKey(uid),val);else localStorage.removeItem(draftKey(uid))}catch{}},[uid]);
+  const persistDrafts=useCallback(()=>{try{const val=JSON.stringify(drafts.current);if(Object.keys(drafts.current).length)localStorage.setItem(draftKey(uid,game),val);else localStorage.removeItem(draftKey(uid,game))}catch{}},[uid,game]);
   const status=(key,value)=>setStatuses(s=>({...s,[key]:value}));
   const flush=useCallback(async key=>{
     if(activeWrites.current.has(key))return;
@@ -27,11 +27,11 @@ export function useCloudMemo(uid){
     activeWrites.current.add(key);status(key,'saving');
     const revision=revisions.current[key];
     try{
-      const ref=doc(db,'users',uid,data.type==='dated'?'datedNotes':'generalNotes',data.id);
+      const ref=game?doc(db,'users',uid,'gameRecords','memo-'+data.id):doc(db,'users',uid,data.type==='dated'?'datedNotes':'generalNotes',data.id);
       if(data.deleted){
         await deleteDoc(ref);
       }else if(data.type==='dated'){
-        await setDoc(ref,{date:data.id,content:data.content,updatedAt:serverTimestamp()},{merge:true});
+        await setDoc(ref,{...(game?{type:'memo'}:{}),date:data.id,content:data.content,updatedAt:serverTimestamp()},{merge:true});
       }else{
         await setDoc(ref,{title:data.title,body:data.body,updatedAt:serverTimestamp()},{merge:true});
       }
@@ -45,7 +45,7 @@ export function useCloudMemo(uid){
       activeWrites.current.delete(key);
       if(drafts.current[key]&&revisions.current[key]!==revision)timers.current[key]=setTimeout(()=>flush(key),0);
     }
-  },[uid,persistDrafts]);
+  },[uid,game,persistDrafts]);
   const queue=useCallback((payload,delay=2000)=>{
     const key=payload.type+':'+payload.id;
     revisions.current[key]=(revisions.current[key]||0)+1;
@@ -55,36 +55,36 @@ export function useCloudMemo(uid){
     timers.current[key]=setTimeout(()=>flush(key),delay);
   },[persistDrafts,flush]);
   useEffect(()=>{
-    let alive=true;let datedSeen=false,notesSeen=false;
+    let alive=true;let datedSeen=false,notesSeen=game;
     try{
-      const stored=JSON.parse(localStorage.getItem(draftKey(uid))||'{}');
+      const stored=JSON.parse(localStorage.getItem(draftKey(uid,game))||'{}');
       drafts.current=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{};
       for(const key of Object.keys(drafts.current)){revisions.current[key]=1;status(key,'pending')}
     }catch{drafts.current={}}
-    const datePath=collection(db,'users',uid,'datedNotes');
+    const datePath=collection(db,'users',uid,game?'gameRecords':'datedNotes');
     const notesPath=collection(db,'users',uid,'generalNotes');
     const onLoaded=kind=>{if(kind==='dated')datedSeen=true;else notesSeen=true;if(datedSeen&&notesSeen&&alive)setLoading(false)};
     const unsubs=[
       onSnapshot(datePath,snap=>{
         if(!alive)return;
         const server={};
-        snap.docs.forEach(d=>{const data=d.data();if(typeof data.content==='string'&&data.content.trim())server[d.id]=data.content});
+        snap.docs.forEach(d=>{const data=d.data();if(game&&(data.type!=='memo'||d.id!=='memo-'+data.date))return;if(typeof data.content==='string'&&data.content.trim())server[game?data.date:d.id]=data.content});
         for(const pending of Object.values(drafts.current))if(pending.type==='dated'){if(pending.deleted||!pending.content?.trim())delete server[pending.id];else server[pending.id]=pending.content}
         setDated(server);
         onLoaded('dated');
       },err=>{if(alive){setLoadError(err.message);setLoading(false)}}),
-      onSnapshot(notesPath,snap=>{
+      ...(!game?[onSnapshot(notesPath,snap=>{
         if(!alive)return;
         const server=snap.docs.map(d=>({id:d.id,title:d.data().title||'',body:d.data().body||'',updated:timestampLabel(d.data().updatedAt)}));
         const map=new Map(server.map(n=>[n.id,n]));
         for(const pending of Object.values(drafts.current))if(pending.type==='general'){if(pending.deleted)map.delete(pending.id);else map.set(pending.id,{id:pending.id,title:pending.title||'',body:pending.body||'',updated:'오늘'})}
         setNotes([...map.values()].sort((a,b)=>String(b.id).localeCompare(String(a.id))));
         onLoaded('notes');
-      },err=>{if(alive){setLoadError(err.message);setLoading(false)}})
+      },err=>{if(alive){setLoadError(err.message);setLoading(false)}})]:[])
     ];
     Object.keys(drafts.current).forEach(key=>{timers.current[key]=setTimeout(()=>flush(key),2000)});
     return()=>{alive=false;unsubs.forEach(fn=>fn());Object.values(timers.current).forEach(clearTimeout)};
-  },[uid,flush]);
+  },[uid,game,flush]);
   const editDated=(date,content)=>{
     setDated(all=>{const next={...all};if(content.trim())next[date]=content;else delete next[date];return next});
     queue({type:'dated',id:date,content,deleted:!content.trim()});
@@ -104,7 +104,7 @@ export function useCloudMemo(uid){
   const retry=key=>{if(drafts.current[key]){status(key,'pending');clearTimeout(timers.current[key]);timers.current[key]=setTimeout(()=>flush(key),0)}};
   return{dated,notes,loading,loadError,statuses,editDated,saveNote,createNote,removeNote,retry};
 }
-function SaveState({state,onRetry}){
+export function SaveState({state,onRetry}){
   if(state==='error')return <button type="button" className="memo-sync-error" onClick={onRetry}><AlertCircle size={14}/> 저장 실패 · 재시도</button>;
   if(state==='pending'||state==='saving')return <span className="memo-save-status" role="status"><LoaderCircle className="memo-spin" size={14}/> {state==='pending'?'저장 대기 중...':'저장 중...'}</span>;
   return <span className="memo-save-status" role="status"><Check size={14}/> 저장됨</span>;
