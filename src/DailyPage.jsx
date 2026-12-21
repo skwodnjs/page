@@ -56,7 +56,7 @@ function MonthCalendar({month,selected,onSelect,records,dated}){
       return <button type="button" key={key} aria-label={key+' 기록 보기'+(hasAttendance?' · 출퇴근 기록 있음':'')+(hasMemo?' · 메모 있음':'')} aria-pressed={selected===key} onClick={()=>onSelect(key)} style={{gap:0}} className={'daily-cal-day'+(selected===key?' selected':'')}>
         <span style={{position:'relative',display:'grid',placeItems:'center',width:30,height:28}}>
           {d}
-          {hasAttendance&&<svg aria-hidden="true" viewBox="0 0 36 32" style={{position:'absolute',width:34,height:30,top:-1,left:-2,pointerEvents:'none',overflow:'visible'}} fill="none" strokeLinecap="round" strokeLinejoin="round"><path d="M28 5 C19 -1 7 4 4 12 C-1 23 10 30 20 29 C31 28 36 18 31 9 C29 5 24 3 19 3" stroke="#c94d4d" strokeWidth="1.6" opacity=".85"/><path d="M29 6 C19 0 8 5 5 13 C1 22 11 29 21 28 C31 26 34 18 30 10" stroke="#d65b52" strokeWidth=".65" opacity=".65"/></svg>}
+          {hasAttendance&&<svg aria-hidden="true" viewBox="0 0 36 32" style={{position:'absolute',width:34,height:30,top:-1,left:-2,pointerEvents:'none',overflow:'visible'}} fill="none" strokeLinecap="round" strokeLinejoin="round"><path d="M6 4 Q17 15 30 28 M30 4 Q17 15 5 28" stroke="#c94d4d" strokeWidth="1.6" opacity=".85"/><path d="M5 5 Q18 16 29 29 M31 5 Q18 16 6 29" stroke="#d65b52" strokeWidth=".65" opacity=".65"/></svg>}
         </span>
         <i className="work" aria-hidden="true" style={{visibility:hasMemo?'visible':'hidden',flexShrink:0}}/>
       </button>;
