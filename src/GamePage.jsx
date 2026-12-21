@@ -44,8 +44,8 @@ export function BlackScreen({go}){
   useEffect(()=>{
     const handler=async e=>{
       if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-      if(e.key.toLowerCase()==='f'){e.preventDefault();try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
-      if(e.key.toLowerCase()==='b'){if(document.fullscreenElement)try{await document.exitFullscreen()}catch{}go('/game')}
+      if(e.code==='KeyF'){e.preventDefault();try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
+      if(e.code==='KeyB'){if(document.fullscreenElement)try{await document.exitFullscreen()}catch{}go('/game')}
     };
     window.addEventListener('keydown',handler);
     return()=>{window.removeEventListener('keydown',handler);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
