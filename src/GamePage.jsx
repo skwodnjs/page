@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {ChevronLeft,ChevronRight,Plus,Swords,Target,X} from 'lucide-react';
 import './daily.css';
+import './game.css';
 import HuntPage from './HuntPage.jsx';
 import {readDraft,newDraft,clearDraft,watchRecords} from './gameRecords.js';
 
@@ -8,6 +9,16 @@ const pad=n=>String(n).padStart(2,'0');
 const keyOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const dateOf=k=>new Date(k+'T12:00:00');
 const shift=(k,n)=>{const d=dateOf(k);d.setDate(d.getDate()+n);return keyOf(d)};
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('ko-KR',{maximumFractionDigits:3}):'—';
+const minutes=r=>{const n=(new Date(r.endAt)-new Date(r.startAt))/60000;return Number.isFinite(n)&&n>0?n:0};
+const duration=n=>Math.floor(n/60)+'시간 '+pad(Math.floor(n%60))+'분';
+const time=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
+const diff=(r,k)=>Number.isFinite(r.before?.[k])&&Number.isFinite(r.after?.[k])?r.after[k]-r.before[k]:null;
+const energy=r=>{const a=diff(r,'solErdaEnergy'),b=diff(r,'solErda');return a===null||b===null?null:a+1000*b};
+const metrics=r=>[diff(r,'meso'),energy(r),diff(r,'solErdaFragment')];
+const labels=['메소','솔 에르다 기운','솔 에르다 조각'];
+const exp=v=>v&&Number.isFinite(v.level)&&Number.isFinite(v.exp)?'Lv. '+fmt(v.level)+' ('+fmt(v.exp)+'%)':'—';
+const gain=n=>Number.isFinite(n)?(n>0?'+':'')+fmt(n):'—';
 export default function GamePage({go}){
   const huntRoute=location.pathname.match(/^\/game\/hunt\/(\d{4}-\d{2}-\d{2})(?:\/([^/]+))?$/);
   const huntDate=huntRoute?.[1],editId=huntRoute?.[2];
@@ -25,6 +36,8 @@ export default function GamePage({go}){
   const begin=()=>{try{const existing=readDraft();if(existing){setDraft(existing);setDialog('draft');return}resume(newDraft(selected))}catch{setDraftError('임시 기록을 생성하지 못했습니다.');setDialog(null)}};
   const discard=()=>{if(!draft||!window.confirm('임시 사냥 기록을 삭제할까요?'))return;try{clearDraft(draft.id);setDraft(null);setDialog(null)}catch{setDraftError('임시 기록을 삭제하지 못했습니다.')}};
   const dayRecords=records.filter(r=>r.date===selected&&r.type==='hunt').sort((a,b)=>String(a.startAt).localeCompare(String(b.startAt)));
+  const totals=labels.map((_,i)=>{const values=dayRecords.map(r=>metrics(r)[i]);return values.some(v=>v===null)?null:values.reduce((a,b)=>a+b,0)});
+  const lastRecord=dayRecords.reduce((last,r)=>!last||String(r.endAt)>String(last.endAt)?r:last,null);
   const choose=k=>{setSelected(k);setMonth(dateOf(k))};
   const move=n=>setMonth(d=>new Date(d.getFullYear(),d.getMonth()+n,1,12));
   const y=month.getFullYear(),m=month.getMonth();
@@ -40,6 +53,11 @@ export default function GamePage({go}){
     <div className="daily-topline"><div><h2>메이플스토리</h2><p>날짜별 사냥 및 보스 기록</p></div></div>
     {draftError&&<p role="alert">{draftError}</p>}
     {draft&&<section className="panel" style={{marginBottom:16}}><div className="panelhead"><div><h3>작성 중인 사냥 기록</h3><p className="subtle small-text">{draft.date} · 임시 저장됨</p></div><div style={{display:'flex',gap:8}}><button className="btn outline small" onClick={discard}>삭제</button><button className="btn primary small" onClick={()=>resume(draft)}>이어서 작성</button></div></div></section>}
+    <section className="game-summary">
+      <div className="game-summary-head"><h3>일일 사냥 요약</h3><span>{selected}</span></div>
+      <div className="daily-overview game-overview">{['총 사냥 시간','획득 메소',...labels.slice(1)].map((label,i)=><div key={label}><span>{label}</span><strong>{!loaded||loadError?'—':i===0?duration(dayRecords.reduce((sum,r)=>sum+minutes(r),0)):fmt(totals[i-1])}</strong></div>)}</div>
+      <div className="game-exp-summary"><span>경험치 변화</span><strong>{!loaded||loadError||!dayRecords.length?'—':exp(dayRecords[0].before)+' → '+exp(lastRecord?.after)}</strong></div>
+    </section>
     <div className="daily-main-layout">
       <section className="daily-calendar-card">
         <div className="daily-calendar-head"><h3>{y}년 {m+1}월</h3><div className="daily-nav-controls"><button onClick={()=>move(-1)} aria-label="이전 달"><ChevronLeft size={18}/></button><button onClick={()=>move(1)} aria-label="다음 달"><ChevronRight size={18}/></button></div></div>
@@ -51,7 +69,11 @@ export default function GamePage({go}){
       <section className="daily-day-card">
         <div className="daily-day-head"><div className="daily-day-heading"><span>선택한 날짜</span><h3>{dateOf(selected).toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'})}</h3></div><div className="daily-nav-controls"><button aria-label="이전 날짜" onClick={()=>choose(shift(selected,-1))}><ChevronLeft size={18}/></button><button aria-label="다음 날짜" onClick={()=>choose(shift(selected,1))}><ChevronRight size={18}/></button></div></div>
         <div className="daily-timeline-head" style={{borderTop:'1px solid var(--line)',alignItems:'center'}}><h3>게임 기록</h3><button className="textlink" onClick={()=>setDialog('choose')}><Plus size={15}/> 추가</button></div>
-        {loadError?<div className="empty" role="alert">{loadError}</div>:!loaded?<div className="empty">불러오는 중…</div>:dayRecords.length===0?<div className="empty">기록된 내용이 없습니다.</div>:dayRecords.map(r=><button key={r.id} className="btn outline" style={{width:'100%',justifyContent:'space-between',marginTop:8}} onClick={()=>go('/game/hunt/'+r.date+'/'+r.id)}><span><Target size={15}/> 사냥 기록</span><span>{new Date(r.startAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false})} – {new Date(r.endAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false})}</span></button>)}
+        {loadError?<div className="empty" role="alert">{loadError}</div>:!loaded?<div className="empty">불러오는 중…</div>:dayRecords.length===0?<div className="empty">기록된 내용이 없습니다.</div>:<div className="game-record-list">{dayRecords.map(r=><button key={r.id} className="game-record" onClick={()=>go('/game/hunt/'+r.date+'/'+r.id)}>
+          <div className="game-record-head"><strong><Target size={15}/> 사냥 기록</strong><span>{time(r.startAt)} – {time(r.endAt)} · {duration(minutes(r))}</span><ChevronRight size={14}/></div>
+          <div className="game-record-exp"><span>경험치</span><span>{exp(r.before)} → {exp(r.after)}</span></div>
+          <div className="game-record-metrics">{metrics(r).map((v,i)=><div key={labels[i]}><span>{labels[i]}</span><strong>{gain(v)}</strong></div>)}</div>
+        </button>)}</div>}
       </section>
     </div>
     {dialog&&<div className="overlay" onMouseDown={()=>setDialog(null)}><div className="modal" role="dialog" aria-modal="true" aria-label="기록 추가" onMouseDown={e=>e.stopPropagation()}><div className="modalhead"><h2>{dialog==='choose'?'기록 추가':dialog==='draft'?'작성 중인 사냥 기록':'보스 기록'}</h2><button className="iconbtn" aria-label="닫기" onClick={()=>setDialog(null)}><X size={18}/></button></div>
