@@ -1,12 +1,14 @@
 import React,{useEffect,useState} from 'react';
 import {ChevronLeft,ChevronRight,Plus,Monitor,Swords,Target,X} from 'lucide-react';
 import './daily.css';
+import HuntPage from './HuntPage.jsx';
 
 const pad=n=>String(n).padStart(2,'0');
 const keyOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const dateOf=k=>new Date(k+'T12:00:00');
 const shift=(k,n)=>{const d=dateOf(k);d.setDate(d.getDate()+n);return keyOf(d)};
 export default function GamePage({go}){
+  const huntDate=location.pathname.match(/^\/game\/hunt\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   const [selected,setSelected]=useState(()=>keyOf(new Date()));
   const [month,setMonth]=useState(()=>dateOf(keyOf(new Date())));
   const [dialog,setDialog]=useState(null);
@@ -15,6 +17,7 @@ export default function GamePage({go}){
   const y=month.getFullYear(),m=month.getMonth();
   const days=[...Array(new Date(y,m,1).getDay()).fill(null),...Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>i+1)];
   useEffect(()=>{if(!dialog)return;const fn=e=>{if(e.key==='Escape')setDialog(null)};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[dialog]);
+  if(huntDate)return <HuntPage key={huntDate} date={huntDate} go={go}/>;
   return <div className="daily-page">
     <div className="section-head daily-section-head"><div><div className="eyebrow">GAME</div><h1>게임</h1></div><button className="btn outline small" onClick={()=>go('/game/black-screen')}><Monitor size={15}/> 검정 화면</button></div>
     <div className="daily-topline"><div><h2>메이플스토리</h2><p>날짜별 사냥 및 보스 기록</p></div></div>
@@ -33,7 +36,7 @@ export default function GamePage({go}){
       </section>
     </div>
     {dialog&&<div className="overlay" onMouseDown={()=>setDialog(null)}><div className="modal" role="dialog" aria-modal="true" aria-label="기록 추가" onMouseDown={e=>e.stopPropagation()}><div className="modalhead"><h2>{dialog==='choose'?'기록 추가':dialog==='hunt'?'사냥 기록':'보스 기록'}</h2><button className="iconbtn" aria-label="닫기" onClick={()=>setDialog(null)}><X size={18}/></button></div>
-      {dialog==='choose'?<div className="fields"><button className="btn outline" onClick={()=>setDialog('hunt')}><Target size={17}/> 사냥 기록</button><button className="btn outline" onClick={()=>setDialog('boss')}><Swords size={17}/> 보스 기록</button></div>:<><p className="subtle">기록 입력 기능은 추후 추가될 예정입니다.</p><div className="modal-buttons"><button className="btn outline" onClick={()=>setDialog('choose')}>뒤로</button></div></>}
+      {dialog==='choose'?<div className="fields"><button className="btn outline" onClick={()=>{setDialog(null);go('/game/hunt/'+selected)}}><Target size={17}/> 사냥 기록</button><button className="btn outline" onClick={()=>setDialog('boss')}><Swords size={17}/> 보스 기록</button></div>:<><p className="subtle">기록 입력 기능은 추후 추가될 예정입니다.</p><div className="modal-buttons"><button className="btn outline" onClick={()=>setDialog('choose')}>뒤로</button></div></>}
     </div></div>}
   </div>
 }
