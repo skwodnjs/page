@@ -51,7 +51,7 @@ function MonthCalendar({month,selected,onSelect,records,dated}){
       if(d===null)return <span aria-hidden="true" key={'gap-'+i}/>;
       const key=year+'-'+pad(m+1)+'-'+pad(d);
       const record=records[key];
-      const hasAttendance=Boolean(record?.checkInAt||record?.checkOutAt);
+      const hasAttendance=durationFor(record)!==null;
       const hasMemo=Boolean(dated[key]?.trim());
       return <button type="button" key={key} aria-label={key+' 기록 보기'+(hasAttendance?' · 출퇴근 기록 있음':'')+(hasMemo?' · 메모 있음':'')} aria-pressed={selected===key} onClick={()=>onSelect(key)} style={{gap:0}} className={'daily-cal-day'+(selected===key?' selected':'')}>
         <span style={{position:'relative',display:'grid',placeItems:'center',width:30,height:28}}>
