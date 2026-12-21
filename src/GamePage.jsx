@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {ChevronLeft,ChevronRight,Plus,Swords,Target,X,Settings} from 'lucide-react';
 import './daily.css';
 import './game.css';
+import {formatMeso} from './meso.js';
 import {auth} from './firebase.js';
 import {useCloudMemo,SaveState} from './MemoPage.jsx';
 import HuntPage from './HuntPage.jsx';
@@ -73,7 +74,7 @@ export default function GamePage({go}){
           <div className="game-record-head"><strong><Target size={15}/> 사냥 기록</strong><span>{time(r.startAt)} – {time(r.endAt)} · {duration(minutes(r))}</span><ChevronRight size={14}/></div>
           {(r.characterName||r.characterJob)&&<div style={{fontSize:13,fontWeight:600,overflowWrap:"anywhere"}}>{r.characterName||"—"}{r.characterJob&&<span className="subtle" style={{fontWeight:400}}> · {r.characterJob}</span>}</div>}
           <div className="game-record-exp"><span>경험치</span><span>{exp(r.before)} → {exp(r.after)}</span></div>
-          <div className="game-record-metrics">{metrics(r).map((v,i)=><div key={labels[i]}><span>{labels[i]}</span><strong>{gain(v)}</strong></div>)}</div>
+          <div className="game-record-metrics">{metrics(r).map((v,i)=><div key={labels[i]}><span>{labels[i]}</span><strong>{i===0?(v>0?'+':'')+formatMeso(v):gain(v)}</strong></div>)}</div>
         </button>)}</div>}
         <div className="daily-dated-memo game-dated-memo"><div className="daily-dated-memo-head"><h3>날짜별 메모</h3>{!notesLoading&&!notesError&&<SaveState state={statuses['dated:'+selected]} onRetry={()=>retry('dated:'+selected)}/>}</div>{notesError?<p role="alert">메모를 불러오지 못했습니다. <button className="textlink" onClick={()=>location.reload()}>다시 시도</button></p>:<textarea disabled={notesLoading} aria-label={selected+' 게임 메모'} placeholder={notesLoading?'불러오는 중…':'이 날짜의 메모를 입력하세요.'} value={dated[selected]||''} onChange={e=>editDated(selected,e.target.value)}/>}</div>
       </section>
