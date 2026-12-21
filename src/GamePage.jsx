@@ -47,5 +47,5 @@ export function BlackScreen({go}){
     window.addEventListener('keydown',handler);
     return()=>{window.removeEventListener('keydown',handler);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})};
   },[]);
-  return <div aria-label="검정 화면. F 전체화면, B 돌아가기" style={{position:'fixed',inset:0,background:'#000',cursor:'default',zIndex:9999}}/>;
+  return <div aria-label="검정 화면. F 전체화면, B 돌아가기" style={{position:'fixed',inset:0,background:'#000',cursor:'default',zIndex:9999,display:'flex',alignItems:'center',justifyContent:'center'}}><span style={{color:'#555',fontSize:12,userSelect:'none'}}>F 전체화면 · B 돌아가기</span></div>;
 }
