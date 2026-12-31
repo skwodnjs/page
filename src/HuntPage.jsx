@@ -11,7 +11,7 @@ const pad=n=>String(n).padStart(2,'0');
 const local=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
 const number=v=>v.trim()!==''&&Number.isFinite(Number(v.replaceAll(',','')))?Number(v.replaceAll(',','')):null;
 const format=(v,d=3)=>v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
-function ScreenshotPicker({label,file,onChange,disabled}){
+function ScreenshotPicker({label,file,onChange,disabled,status}){
   const input=useRef(null);
   const [preview,setPreview]=useState(null);
   const [dragging,setDragging]=useState(false);
@@ -43,6 +43,7 @@ function ScreenshotPicker({label,file,onChange,disabled}){
       {active?<img src={active} alt={label+' 스크린샷'} onError={()=>{setError('이미지를 열 수 없습니다. 다른 파일을 선택해 주세요.');onChange(null)}}/>:file?<span>미리보기 준비 중…</span>:<><ImagePlus size={23}/><strong>이미지 선택</strong><span>또는 여기로 끌어 놓기</span></>}
     </button>
     {file&&<div className="hunt-upload-info"><span title={file.name}>{file.name}</span><button type="button" className="iconbtn" disabled={disabled} aria-label={label+' 이미지 제거'} onClick={()=>{setError('');onChange(null)}}><X size={16}/></button></div>}
+    {status&&<span role="status" className="subtle small-text">{status.message}</span>}
     {error&&<p className="hunt-upload-error" role="alert">{error}</p>}
   </div>;
 }
@@ -76,10 +77,68 @@ export default function HuntPage({date,go,BlackScreen,record,isEdit}){
   const [saving,setSaving]=useState(false);
   const [saveError,setSaveError]=useState('');
   const [draftOK,setDraftOK]=useState(true);
-  const change=(k,v)=>{const next={...form,[k]:typeof v==='function'?v(form[k]):v};if(!isEdit){try{writeDraft({id:record.id,date,...next});setDraftOK(true)}catch{setDraftOK(false)}}setForm(next)};
+  const current=useRef(form);
+  const tasks=useRef({});
+  const [status,setStatus]=useState({});
+  const scanning=Object.values(status).some(item=>item?.busy);
+  useEffect(()=>()=>{for(const worker of Object.values(tasks.current))worker.terminate();tasks.current={}},[]);
+  const commitForm=next=>{
+    current.current=next;
+    if(!isEdit){
+      try{writeDraft({id:record.id,date,...next});setDraftOK(true)}catch{setDraftOK(false)}
+    }
+    setForm(next);
+  };
+  const change=(k,v)=>{
+    const old=current.current;
+    commitForm({...old,[k]:typeof v==='function'?v(old[k]):v});
+  };
+  const selectScreenshot=(key,file)=>{
+    tasks.current[key]?.terminate();
+    delete tasks.current[key];
+    setScreenshots(old=>({...old,[key]:file}));
+    const report=item=>setStatus(old=>({...old,[key]:item}));
+    if(!file){report(null);return}
+    report({busy:true,message:'인식 중…'});
+    const initial=current.current;
+    const failed={message:'인식 실패 · 직접 입력해 주세요.'};
+    let worker;
+    try{
+      worker=new Worker(new URL('./huntScan.worker.js',import.meta.url),{type:'module'});
+      tasks.current[key]=worker;
+      const finish=result=>{
+        if(tasks.current[key]!==worker)return;
+        worker.terminate();
+        delete tasks.current[key];
+        if(result.error){report(failed);return}
+        const {values,review}=result;
+        const latest=current.current;
+        const next={...latest,[key]:{...latest[key]}};
+        const missing=[],check=[];
+        for(const [field,label] of fields){
+          if(latest[key][field]!==initial[key][field])continue;
+          if(!(field in values)){missing.push(label);continue}
+          next[key][field]=values[field];
+          if(review.includes(field))check.push(label);
+        }
+        const timeKey=key==='before'?'start':'end';
+        const match=/^Maple_(\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\./i.exec(file.name);
+        if(match&&!latest[timeKey]&&latest[timeKey]===initial[timeKey]&&Object.keys(values).length){
+          const [,yy,mm,dd,hh,min,ss]=match;
+          const time='20'+yy+'-'+mm+'-'+dd+'T'+hh+':'+min;
+          if(+ss<60&&local(new Date(time))===time)next[timeKey]=time;
+        }
+        commitForm(next);
+        report({message:[missing.length?'미인식 · '+missing.join(', '):'',check.length?'확인 필요 · '+check.join(', '):''].filter(Boolean).join(' / ')||'인식 완료'});
+      };
+      worker.onmessage=e=>finish(e.data);
+      worker.onerror=()=>finish({error:true});
+      worker.postMessage(file);
+    }catch{worker?.terminate();delete tasks.current[key];report(failed)}
+  };
   const setBefore=v=>change('before',v),setAfter=v=>change('after',v),setStart=v=>change('start',v),setEnd=v=>change('end',v);
-  const reset=()=>{if(!window.confirm('입력한 내용을 초기화할까요?'))return;setScreenshots({before:null,after:null});setUploadVersion(v=>v+1);const next={characterName,characterJob,before:blank(),after:blank(),start:'',end:''};if(!isEdit){try{writeDraft({id:record.id,date,...next});setDraftOK(true)}catch{setDraftOK(false)}}setForm(next)};
-  const save=async()=>{if(saving)return;setSaveError('');if(!valid){setSaveError('시작 및 종료 시간을 확인해 주세요.');return}const convert=values=>Object.fromEntries(fields.map(([k])=>[k,number(values[k])]));const b=convert(before),a=convert(after);if([b,a].some(v=>fields.some(([k])=>v[k]===null||v[k]<0||(k!=='exp'&&!Number.isSafeInteger(v[k]))||(k==='meso'&&v[k]>MAX_MESO)||(k==='exp'&&v[k]>100)||(k==='level'&&v[k]<1)))){setSaveError('모든 항목에 올바른 값을 입력해 주세요.');return}setSaving(true);try{await saveHunt(record.id,{date,characterName:characterName.trim(),characterJob:characterJob.trim(),startAt:new Date(start).toISOString(),endAt:new Date(end).toISOString(),before:b,after:a});if(!isEdit)clearDraft(record.id);go('/game')}catch{setSaveError('저장하지 못했습니다. 입력값을 유지합니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
+  const reset=()=>{if(!window.confirm('입력한 내용을 초기화할까요?'))return;for(const worker of Object.values(tasks.current))worker.terminate();tasks.current={};setStatus({});setScreenshots({before:null,after:null});setUploadVersion(v=>v+1);const next={characterName,characterJob,before:blank(),after:blank(),start:'',end:''};commitForm(next)};
+  const save=async()=>{if(saving||scanning)return;setSaveError('');if(!valid){setSaveError('시작 및 종료 시간을 확인해 주세요.');return}const convert=values=>Object.fromEntries(fields.map(([k])=>[k,number(values[k])]));const b=convert(before),a=convert(after);if([b,a].some(v=>fields.some(([k])=>v[k]===null||v[k]<0||(k!=='exp'&&!Number.isSafeInteger(v[k]))||(k==='meso'&&v[k]>MAX_MESO)||(k==='exp'&&v[k]>100)||(k==='level'&&v[k]<1)))){setSaveError('모든 항목에 올바른 값을 입력해 주세요.');return}setSaving(true);try{await saveHunt(record.id,{date,characterName:characterName.trim(),characterJob:characterJob.trim(),startAt:new Date(start).toISOString(),endAt:new Date(end).toISOString(),before:b,after:a});if(!isEdit)clearDraft(record.id);go('/game')}catch{setSaveError('저장하지 못했습니다. 입력값을 유지합니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
   const discard=async()=>{if(saving||!window.confirm(isEdit?'저장된 사냥 기록을 삭제할까요?':'임시 기록을 삭제할까요?'))return;setSaving(true);try{if(isEdit)await removeHunt(record.id);else clearDraft(record.id);go('/game')}catch{setSaveError('삭제하지 못했습니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
   const [editing,setEditing]=useState(null);
   const [time,setTime]=useState('');
@@ -95,8 +154,8 @@ export default function HuntPage({date,go,BlackScreen,record,isEdit}){
     {!isEdit&&<p className="subtle small-text" role="status">{draftOK?'임시 저장됨 (이 브라우저)':'임시 저장 실패: 페이지를 닫지 마세요.'}</p>}
     <fieldset disabled={saving} style={{border:0,padding:0,margin:0,minWidth:0}}><section className="panel"><div className="panelhead"><h3>캐릭터 정보</h3></div><div className="hunt-columns"><label className="field"><span>캐릭터 이름</span><input value={characterName} onChange={e=>change('characterName',e.target.value)}/></label><label className="field"><span>직업</span><input value={characterJob} onChange={e=>change('characterJob',e.target.value)}/></label></div></section><section className="daily-day-card hunt-time"><div className="panelhead"><h3>사냥 시간</h3></div><div className="daily-attendance">{clock('start',start)}{clock('end',end)}<div><span>총 사냥 시간</span><strong>{valid?Math.floor(elapsed/60)+'시간 '+pad(elapsed%60)+'분':'—'}</strong></div></div></section>
     <section className="panel hunt-upload"><div className="panelhead"><h3>이미지 업로드</h3></div>
-      <div className="hunt-columns" key={uploadVersion}>{[['before','사냥 전'],['after','사냥 후']].map(([key,label])=><ScreenshotPicker key={key} label={label} file={screenshots[key]} disabled={saving} onChange={file=>setScreenshots(old=>({...old,[key]:file}))}/>)}</div>
-      <p className="subtle small-text hunt-upload-note">현재는 미리보기만 지원하며, 이미지는 저장되지 않습니다.</p>
+      <div className="hunt-columns" key={uploadVersion}>{[['before','사냥 전'],['after','사냥 후']].map(([key,label])=><ScreenshotPicker key={key} label={label} file={screenshots[key]} disabled={saving} status={status[key]} onChange={file=>selectScreenshot(key,file)}/>)}</div>
+      <p className="subtle small-text hunt-upload-note">인식한 값만 입력됩니다. 이미지는 저장되지 않습니다.</p>
     </section>
     <section className="panel hunt-values"><div className="hunt-columns">{[[before,setBefore,'사냥 전'],[after,setAfter,'사냥 후']].map(([values,setValues,label])=><div className="fields" key={label}><h3>{label}</h3>{fields.map(([k,name])=><label className="field" key={k}><span>{name}</span>{k==='meso'?<MesoInput value={values[k]} onChange={v=>setValues(old=>({...old,[k]:v}))}/>:<input inputMode={k==='exp'?'decimal':'numeric'} placeholder="0" value={values[k]} onChange={e=>{const v=e.target.value;if(k==='exp'?/^\d*(\.\d*)?$/.test(v):/^[0-9,]*$/.test(v))setValues(old=>({...old,[k]:v}))}}/>}</label>)}</div>)}</div></section>
     <section className="panel hunt-results"><div className="panelhead"><h3>사냥 결과</h3></div>
