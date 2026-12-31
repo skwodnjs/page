@@ -1,5 +1,5 @@
-import React,{useState} from 'react';
-import {ArrowLeft,Pencil,Play,Square,Trash2,Monitor} from 'lucide-react';
+import React,{useEffect,useRef,useState} from 'react';
+import {ArrowLeft,Pencil,Play,Square,Trash2,Monitor,ImagePlus,ArrowRight,X} from 'lucide-react';
 import './hunt.css';
 import {MAX_MESO,formatMeso} from './meso.js';
 import {writeDraft,clearDraft,saveHunt,removeHunt} from './gameRecords.js';
@@ -11,6 +11,41 @@ const pad=n=>String(n).padStart(2,'0');
 const local=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
 const number=v=>v.trim()!==''&&Number.isFinite(Number(v.replaceAll(',','')))?Number(v.replaceAll(',','')):null;
 const format=(v,d=3)=>v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
+function ScreenshotPicker({label,file,onChange,disabled}){
+  const input=useRef(null);
+  const [preview,setPreview]=useState(null);
+  const [dragging,setDragging]=useState(false);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    if(!file){setPreview(null);return}
+    const url=URL.createObjectURL(file);
+    setPreview({file,url});
+    return ()=>URL.revokeObjectURL(url);
+  },[file]);
+  const select=next=>{
+    if(!next||disabled)return;
+    if(!(next.type.startsWith('image/')||(!next.type&&/\.(png|jpe?g|webp|bmp|gif|avif)$/i.test(next.name)))){
+      setError('이미지 파일을 선택해 주세요.');return;
+    }
+    setError('');onChange(next);
+  };
+  const drop=e=>{
+    e.preventDefault();setDragging(false);
+    if(!disabled)select(e.dataTransfer.files[0]);
+  };
+  const active=preview?.file===file?preview.url:null;
+  return <div className="hunt-upload-slot">
+    <h3>{label}</h3>
+    <input ref={input} type="file" accept="image/*" hidden aria-label={label+' 이미지 선택'} onChange={e=>{select(e.target.files[0]);e.target.value=''}}/>
+    <button type="button" className={'hunt-upload-target'+(dragging?' dragging':'')+(file?' has-image':'')} disabled={disabled}
+      onClick={()=>input.current?.click()} onDragOver={e=>{if(!disabled){e.preventDefault();setDragging(true)}}}
+      onDragLeave={()=>setDragging(false)} onDrop={drop} aria-label={label+(file?' 이미지 변경':' 이미지 업로드')}>
+      {active?<img src={active} alt={label+' 스크린샷'} onError={()=>{setError('이미지를 열 수 없습니다. 다른 파일을 선택해 주세요.');onChange(null)}}/>:file?<span>미리보기 준비 중…</span>:<><ImagePlus size={23}/><strong>이미지 선택</strong><span>또는 여기로 끌어 놓기</span></>}
+    </button>
+    {file&&<div className="hunt-upload-info"><span title={file.name}>{file.name}</span><button type="button" className="iconbtn" disabled={disabled} aria-label={label+' 이미지 제거'} onClick={()=>{setError('');onChange(null)}}><X size={16}/></button></div>}
+    {error&&<p className="hunt-upload-error" role="alert">{error}</p>}
+  </div>;
+}
 function MesoInput({value,onChange}){
   const raw=value.replaceAll(',','');
   const shown=raw===''?'':formatMeso(Number(raw));
@@ -33,6 +68,8 @@ function MesoInput({value,onChange}){
 }
 export default function HuntPage({date,go,BlackScreen,record,isEdit}){
   const [black,setBlack]=useState(false);
+  const [screenshots,setScreenshots]=useState({before:null,after:null});
+  const [uploadVersion,setUploadVersion]=useState(0);
   const initialValues=k=>Object.fromEntries(fields.map(([f])=>[f,String(record[k]?.[f]??'')]));
   const [form,setForm]=useState(()=>({characterName:record.characterName||'',characterJob:record.characterJob||'',before:initialValues('before'),after:initialValues('after'),start:record.startAt?local(new Date(record.startAt)):record.start||'',end:record.endAt?local(new Date(record.endAt)):record.end||''}));
   const {before,after,start,end,characterName,characterJob}=form;
@@ -41,7 +78,7 @@ export default function HuntPage({date,go,BlackScreen,record,isEdit}){
   const [draftOK,setDraftOK]=useState(true);
   const change=(k,v)=>{const next={...form,[k]:typeof v==='function'?v(form[k]):v};if(!isEdit){try{writeDraft({id:record.id,date,...next});setDraftOK(true)}catch{setDraftOK(false)}}setForm(next)};
   const setBefore=v=>change('before',v),setAfter=v=>change('after',v),setStart=v=>change('start',v),setEnd=v=>change('end',v);
-  const reset=()=>{if(!window.confirm('입력한 내용을 초기화할까요?'))return;const next={characterName,characterJob,before:blank(),after:blank(),start:'',end:''};if(!isEdit){try{writeDraft({id:record.id,date,...next});setDraftOK(true)}catch{setDraftOK(false)}}setForm(next)};
+  const reset=()=>{if(!window.confirm('입력한 내용을 초기화할까요?'))return;setScreenshots({before:null,after:null});setUploadVersion(v=>v+1);const next={characterName,characterJob,before:blank(),after:blank(),start:'',end:''};if(!isEdit){try{writeDraft({id:record.id,date,...next});setDraftOK(true)}catch{setDraftOK(false)}}setForm(next)};
   const save=async()=>{if(saving)return;setSaveError('');if(!valid){setSaveError('시작 및 종료 시간을 확인해 주세요.');return}const convert=values=>Object.fromEntries(fields.map(([k])=>[k,number(values[k])]));const b=convert(before),a=convert(after);if([b,a].some(v=>fields.some(([k])=>v[k]===null||v[k]<0||(k!=='exp'&&!Number.isSafeInteger(v[k]))||(k==='meso'&&v[k]>MAX_MESO)||(k==='exp'&&v[k]>100)||(k==='level'&&v[k]<1)))){setSaveError('모든 항목에 올바른 값을 입력해 주세요.');return}setSaving(true);try{await saveHunt(record.id,{date,characterName:characterName.trim(),characterJob:characterJob.trim(),startAt:new Date(start).toISOString(),endAt:new Date(end).toISOString(),before:b,after:a});if(!isEdit)clearDraft(record.id);go('/game')}catch{setSaveError('저장하지 못했습니다. 입력값을 유지합니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
   const discard=async()=>{if(saving||!window.confirm(isEdit?'저장된 사냥 기록을 삭제할까요?':'임시 기록을 삭제할까요?'))return;setSaving(true);try{if(isEdit)await removeHunt(record.id);else clearDraft(record.id);go('/game')}catch{setSaveError('삭제하지 못했습니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
   const [editing,setEditing]=useState(null);
@@ -57,9 +94,14 @@ export default function HuntPage({date,go,BlackScreen,record,isEdit}){
     <div className="section-head"><div><div className="eyebrow">HUNT</div><h1>{isEdit?'사냥 기록 수정':'사냥 기록'}</h1><p className="subtle small-text">{new Date(date+'T12:00:00').toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</p></div><button className="btn outline small" disabled={saving} onClick={()=>setBlack(true)}><Monitor size={15}/> 검정 화면</button></div>
     {!isEdit&&<p className="subtle small-text" role="status">{draftOK?'임시 저장됨 (이 브라우저)':'임시 저장 실패: 페이지를 닫지 마세요.'}</p>}
     <fieldset disabled={saving} style={{border:0,padding:0,margin:0,minWidth:0}}><section className="panel"><div className="panelhead"><h3>캐릭터 정보</h3></div><div className="hunt-columns"><label className="field"><span>캐릭터 이름</span><input value={characterName} onChange={e=>change('characterName',e.target.value)}/></label><label className="field"><span>직업</span><input value={characterJob} onChange={e=>change('characterJob',e.target.value)}/></label></div></section><section className="daily-day-card hunt-time"><div className="panelhead"><h3>사냥 시간</h3></div><div className="daily-attendance">{clock('start',start)}{clock('end',end)}<div><span>총 사냥 시간</span><strong>{valid?Math.floor(elapsed/60)+'시간 '+pad(elapsed%60)+'분':'—'}</strong></div></div></section>
+    <section className="panel hunt-upload"><div className="panelhead"><h3>이미지 업로드</h3></div>
+      <div className="hunt-columns" key={uploadVersion}>{[['before','사냥 전'],['after','사냥 후']].map(([key,label])=><ScreenshotPicker key={key} label={label} file={screenshots[key]} disabled={saving} onChange={file=>setScreenshots(old=>({...old,[key]:file}))}/>)}</div>
+      <p className="subtle small-text hunt-upload-note">현재는 미리보기만 지원하며, 이미지는 저장되지 않습니다.</p>
+    </section>
     <section className="panel hunt-values"><div className="hunt-columns">{[[before,setBefore,'사냥 전'],[after,setAfter,'사냥 후']].map(([values,setValues,label])=><div className="fields" key={label}><h3>{label}</h3>{fields.map(([k,name])=><label className="field" key={k}><span>{name}</span>{k==='meso'?<MesoInput value={values[k]} onChange={v=>setValues(old=>({...old,[k]:v}))}/>:<input inputMode={k==='exp'?'decimal':'numeric'} placeholder="0" value={values[k]} onChange={e=>{const v=e.target.value;if(k==='exp'?/^\d*(\.\d*)?$/.test(v):/^[0-9,]*$/.test(v))setValues(old=>({...old,[k]:v}))}}/>}</label>)}</div>)}</div></section>
-    <section className="panel hunt-results"><div className="panelhead"><h3>사냥 결과</h3></div><table><thead><tr><th>항목</th><th>총 획득량</th><th>시간당 획득량</th></tr></thead><tbody>{resultFields.map(([k,name])=>{const a=number(before[k]),b=number(after[k]);const s1=number(before.solErda),s2=number(after.solErda);let diff=a===null||b===null?null:b-a;if(k==='solErdaEnergy')diff=diff===null||s1===null||s2===null?null:diff+1000*(s2-s1);return <tr key={k}><td>{name}</td><td>{k==='meso'?formatMeso(diff):format(diff)}</td><td>{k==='meso'?formatMeso(valid&&diff!==null?diff*60/elapsed:null):format(valid&&diff!==null?diff*60/elapsed:null)}</td></tr>})}</tbody></table>
-      <table style={{marginTop:20}}><thead><tr><th>항목</th><th>사냥 전</th><th>사냥 후</th></tr></thead><tbody><tr><td>경험치</td>{[before,after].map((v,i)=>{const level=number(v.level),exp=number(v.exp);return <td key={i}>{level===null?'—':'Lv. '+format(level,0)} · {exp===null?'—':format(exp)+'%'}</td>})}</tr></tbody></table>
+    <section className="panel hunt-results"><div className="panelhead"><h3>사냥 결과</h3></div>
+      <div className="hunt-result-grid">{resultFields.map(([k,name])=>{const a=number(before[k]),b=number(after[k]);const s1=number(before.solErda),s2=number(after.solErda);let diff=a===null||b===null?null:b-a;if(k==='solErdaEnergy')diff=diff===null||s1===null||s2===null?null:diff+1000*(s2-s1);return <div className={'hunt-result-item hunt-result-'+k} key={k}><span>{name} 획득량</span><strong>{k==='meso'?formatMeso(diff):format(diff)}</strong></div>})}</div>
+      <div className="hunt-exp-result"><span className="hunt-exp-label">경험치</span><div className="hunt-exp-values">{[before,after].map((v,i)=>{const level=number(v.level),exp=number(v.exp);return <React.Fragment key={i}>{i===1&&<ArrowRight className="hunt-exp-arrow" size={16} aria-hidden="true"/>}<div><span>{i===0?'사냥 전':'사냥 후'}</span><strong>{level===null?'—':'Lv. '+format(level,0)} · {exp===null?'—':format(exp)+'%'}</strong></div></React.Fragment>})}</div></div>
     </section>
     {saveError&&<p role="alert">{saveError}</p>}<div className="modal-buttons"><button className="btn danger-link" onClick={discard}><Trash2 size={15}/> {isEdit?"기록 삭제":"임시 기록 삭제"}</button><button className="btn outline" onClick={reset}>초기화</button><span className="push"/><button className="btn primary" onClick={save}>{saving?"저장 중…":"저장하기"}</button></div></fieldset>
     {black&&<BlackScreen go={go} onClose={()=>setBlack(false)}/>}
