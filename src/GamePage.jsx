@@ -13,14 +13,14 @@ const keyOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const dateOf=k=>new Date(k+'T12:00:00');
 const shift=(k,n)=>{const d=dateOf(k);d.setDate(d.getDate()+n);return keyOf(d)};
 const fmt=n=>Number.isFinite(n)?n.toLocaleString('ko-KR',{maximumFractionDigits:3}):'—';
-const minutes=r=>{const n=(new Date(r.endAt)-new Date(r.startAt))/60000;return Number.isFinite(n)&&n>0?n:0};
-const duration=n=>Math.floor(n/60)+'시간 '+pad(Math.floor(n%60))+'분';
-const time=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
+const minutes=r=>{if(!r.startAt||!r.endAt)return null;const n=(new Date(r.endAt)-new Date(r.startAt))/60000;return Number.isFinite(n)&&n>0?n:null};
+const duration=n=>Number.isFinite(n)?Math.floor(n/60)+'시간 '+pad(Math.floor(n%60))+'분':'—';
+const time=t=>t&&Number.isFinite(new Date(t).getTime())?new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false}):'—';
 const diff=(r,k)=>Number.isFinite(r.before?.[k])&&Number.isFinite(r.after?.[k])?r.after[k]-r.before[k]:null;
 const energy=r=>{const a=diff(r,'solErdaEnergy'),b=diff(r,'solErda');return a===null||b===null?null:a+1000*b};
 const metrics=r=>[diff(r,'meso'),energy(r),diff(r,'solErdaFragment')];
 const labels=['메소','솔 에르다 기운','솔 에르다 조각'];
-const exp=v=>v&&Number.isFinite(v.level)&&Number.isFinite(v.exp)?'Lv. '+fmt(v.level)+' ('+fmt(v.exp)+'%)':'—';
+const exp=v=>[Number.isFinite(v?.level)?'Lv. '+fmt(v.level):'',Number.isFinite(v?.exp)?fmt(v.exp)+'%':''].filter(Boolean).join(' · ')||'—';
 const gain=n=>Number.isFinite(n)?(n>0?'+':'')+fmt(n):'—';
 export default function GamePage({go}){
   const huntRoute=location.pathname.match(/^\/game\/hunt\/(\d{4}-\d{2}-\d{2})(?:\/([^/]+))?$/);
@@ -71,7 +71,7 @@ export default function GamePage({go}){
         <div className="daily-day-head"><div className="daily-day-heading"><span>선택한 날짜</span><h3>{dateOf(selected).toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'})}</h3></div><div className="daily-nav-controls"><button aria-label="이전 날짜" onClick={()=>choose(shift(selected,-1))}><ChevronLeft size={18}/></button><button aria-label="다음 날짜" onClick={()=>choose(shift(selected,1))}><ChevronRight size={18}/></button></div></div>
         <div className="daily-timeline-head" style={{borderTop:'1px solid var(--line)',alignItems:'center'}}><h3>게임 기록</h3><button className="textlink" onClick={()=>setDialog('choose')}><Plus size={15}/> 추가</button></div>
         {loadError?<div className="empty" role="alert">{loadError}</div>:!loaded?<div className="empty">불러오는 중…</div>:dayRecords.length===0?<div className="empty">기록된 내용이 없습니다.</div>:<div className="game-record-list">{dayRecords.map(r=><button key={r.id} className="game-record" onClick={()=>go('/game/hunt/'+r.date+'/'+r.id)}>
-          <div className="game-record-head"><strong><Target size={15}/> 사냥 기록</strong><span>{time(r.startAt)} – {time(r.endAt)} · {duration(minutes(r))}</span><ChevronRight size={14}/></div>
+          <div className="game-record-head"><strong><Target size={15}/> 사냥 기록</strong><span>{r.startAt||r.endAt?time(r.startAt)+' – '+time(r.endAt)+(minutes(r)===null?'':' · '+duration(minutes(r))):'—'}</span><ChevronRight size={14}/></div>
           {(r.characterName||r.characterJob)&&<div style={{fontSize:13,fontWeight:600,overflowWrap:"anywhere"}}>{r.characterName||"—"}{r.characterJob&&<span className="subtle" style={{fontWeight:400}}> · {r.characterJob}</span>}</div>}
           <div className="game-record-exp"><span>경험치</span><span>{exp(r.before)} → {exp(r.after)}</span></div>
           <div className="game-record-metrics">{metrics(r).map((v,i)=><div key={labels[i]}><span>{labels[i]}</span><strong>{i===0?(v>0?'+':'')+formatMeso(v):gain(v)}</strong></div>)}</div>

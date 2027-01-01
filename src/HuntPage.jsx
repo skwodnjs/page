@@ -9,7 +9,7 @@ const resultFields=fields.filter(([k])=>k!=='level'&&k!=='solErda'&&k!=='exp');
 const blank=()=>Object.fromEntries(fields.map(([k])=>[k,'']));
 const pad=n=>String(n).padStart(2,'0');
 const local=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
-const number=v=>v.trim()!==''&&Number.isFinite(Number(v.replaceAll(',','')))?Number(v.replaceAll(',','')):null;
+const number=v=>{const raw=v.replaceAll(',','').trim();return raw!==''&&Number.isFinite(Number(raw))?Number(raw):null};
 const format=(v,d=3)=>v===null?'—':v.toLocaleString('ko-KR',{maximumFractionDigits:d});
 function ScreenshotPicker({label,file,onChange,disabled,status}){
   const input=useRef(null);
@@ -138,7 +138,7 @@ export default function HuntPage({date,go,BlackScreen,record,isEdit}){
   };
   const setBefore=v=>change('before',v),setAfter=v=>change('after',v),setStart=v=>change('start',v),setEnd=v=>change('end',v);
   const reset=()=>{if(!window.confirm('입력한 내용을 초기화할까요?'))return;for(const worker of Object.values(tasks.current))worker.terminate();tasks.current={};setStatus({});setScreenshots({before:null,after:null});setUploadVersion(v=>v+1);const next={characterName,characterJob,before:blank(),after:blank(),start:'',end:''};commitForm(next)};
-  const save=async()=>{if(saving||scanning)return;setSaveError('');if(!valid){setSaveError('시작 및 종료 시간을 확인해 주세요.');return}const convert=values=>Object.fromEntries(fields.map(([k])=>[k,number(values[k])]));const b=convert(before),a=convert(after);if([b,a].some(v=>fields.some(([k])=>v[k]===null||v[k]<0||(k!=='exp'&&!Number.isSafeInteger(v[k]))||(k==='meso'&&v[k]>MAX_MESO)||(k==='exp'&&v[k]>100)||(k==='level'&&v[k]<1)))){setSaveError('모든 항목에 올바른 값을 입력해 주세요.');return}setSaving(true);try{await saveHunt(record.id,{date,characterName:characterName.trim(),characterJob:characterJob.trim(),startAt:new Date(start).toISOString(),endAt:new Date(end).toISOString(),before:b,after:a});if(!isEdit)clearDraft(record.id);go('/game')}catch{setSaveError('저장하지 못했습니다. 입력값을 유지합니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
+  const save=async()=>{if(saving||scanning)return;setSaveError('');if((start&&!Number.isFinite(new Date(start).getTime()))||(end&&!Number.isFinite(new Date(end).getTime()))||(start&&end&&!valid)){setSaveError('시작 및 종료 시간을 확인해 주세요.');return}const convert=values=>Object.fromEntries(fields.map(([k])=>[k,number(values[k])]));const b=convert(before),a=convert(after);if([[before,b],[after,a]].some(([raw,v])=>fields.some(([k])=>raw[k].trim()!==''&&(v[k]===null||v[k]<0||(k!=='exp'&&!Number.isSafeInteger(v[k]))||(k==='meso'&&v[k]>MAX_MESO)||(k==='exp'&&v[k]>100)||(k==='level'&&v[k]<1))))){setSaveError('입력한 항목에 올바른 값을 입력해 주세요.');return}setSaving(true);try{await saveHunt(record.id,{date,characterName:characterName.trim(),characterJob:characterJob.trim(),startAt:start?new Date(start).toISOString():null,endAt:end?new Date(end).toISOString():null,before:b,after:a});if(!isEdit)clearDraft(record.id);go('/game')}catch{setSaveError('저장하지 못했습니다. 입력값을 유지합니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
   const discard=async()=>{if(saving||!window.confirm(isEdit?'저장된 사냥 기록을 삭제할까요?':'임시 기록을 삭제할까요?'))return;setSaving(true);try{if(isEdit)await removeHunt(record.id);else clearDraft(record.id);go('/game')}catch{setSaveError('삭제하지 못했습니다. 다시 시도해 주세요.')}finally{setSaving(false)}};
   const [editing,setEditing]=useState(null);
   const [time,setTime]=useState('');
@@ -146,7 +146,7 @@ export default function HuntPage({date,go,BlackScreen,record,isEdit}){
   const elapsed=start&&end?(new Date(end)-new Date(start))/60000:null;
   const valid=elapsed!==null&&elapsed>0;
   const edit=(key,value)=>{setTime(value||date+'T09:00');setEditing(key);setError('')};
-  const apply=()=>{if(!time||!Number.isFinite(new Date(time).getTime())){setError('시간을 입력해 주세요.');return}if((editing==='start'&&end&&time>=end)||(editing==='end'&&start&&time<=start)){setError('종료 시간은 시작 시간보다 늦어야 합니다.');return}(editing==='start'?setStart:setEnd)(time);setEditing(null)};
+  const apply=()=>{if(!time){(editing==='start'?setStart:setEnd)('');setEditing(null);return}if(!Number.isFinite(new Date(time).getTime())){setError('시간을 입력해 주세요.');return}if((editing==='start'&&end&&time>=end)||(editing==='end'&&start&&time<=start)){setError('종료 시간은 시작 시간보다 늦어야 합니다.');return}(editing==='start'?setStart:setEnd)(time);setEditing(null)};
   const clock=(key,value)=> <div className="hunt-clock"><span>{key==='start'?'시작 시간':'종료 시간'}</span><div className="daily-time-editable">{value?<strong onDoubleClick={()=>edit(key,value)}>{value.slice(11)}{value.slice(0,10)!==date&&<small>{value.slice(5,10)}</small>}</strong>:key==='start'||start?<button className="daily-attendance-action" onClick={()=>{const now=local(new Date());if(key==='end'&&now<=start){edit(key,now);return}(key==='start'?setStart:setEnd)(now)}}>{key==='start'?<Play size={14}/>:<Square size={14}/>} {key==='start'?'사냥 시작':'사냥 종료'}</button>:<strong>—</strong>}<button className="daily-time-edit-trigger" aria-label={(key==='start'?'시작':'종료')+' 시간 수정'} onClick={()=>edit(key,value)}><Pencil size={12}/></button></div></div>;
   return <div className="hunt-page">
     <button className="back" disabled={saving} onClick={()=>go('/game')}><ArrowLeft size={15}/> 게임</button>
