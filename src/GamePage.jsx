@@ -41,11 +41,11 @@ function HuntStats({title,records,loaded,error,kind}){
   return <section className={'game-hunt-stats game-hunt-stats-'+kind} aria-label={title}>
     <h3>{title}</h3>
     {error?<p role="status">통계를 불러오지 못했습니다.</p>:!loaded?<p role="status">불러오는 중…</p>:<>
-      <dl className="game-hunt-stat-grid">{stats.map(({label,value,partial})=><div key={label}>
+      <dl className="game-hunt-stat-grid">{stats.map(({label,value})=><div key={label}>
         <dt>{label}</dt>
-        <dd>{value}{partial&&<span className="game-hunt-stat-partial" aria-label="일부 기록 제외" title="미입력된 기록은 합산에서 제외됨">*</span>}</dd>
+        <dd>{value}</dd>
       </div>)}</dl>
-      {stats.some(item=>item.partial)&&<p className="game-hunt-stat-note">* 일부 미입력 기록 제외</p>}
+      
     </>}
   </section>
 }
