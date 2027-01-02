@@ -4,6 +4,8 @@ import {MAX_MESO} from './meso.js';
 // Each integer is a column of pixels, least significant bit at the top.
 const expFont=[[62,65,65,65,62],[2,127],[66,97,81,73,70],[34,65,73,73,54],[24,20,18,127,16],[39,73,73,73,49],[62,73,73,73,50],[1,1,97,25,7],[54,73,73,73,54],[38,73,73,73,62]];
 const mesoFont=[[126,255,129,129,255,126],[2,255,255],[134,199,225,177,159,142],[66,195,137,137,255,118],[56,60,38,255,255,32],[79,207,137,137,249,113],[126,255,137,137,251,114],[1,1,225,249,31,7],[118,255,137,137,255,118],[78,223,145,145,255,126]];
+// Alternate pixel shapes observed with WebP compression and the inventory font.
+const mesoVariants={3:[[66,203,137,137,255,118]],5:[[95,223,137,137,249,113]]};
 const smallFont=[[14,17,17,17,14],[1,31],[25,21,21,21,22],[17,21,21,21,14],[7,4,4,4,31],[23,21,21,21,9],[14,21,21,21,8],[1,1,25,7],[10,21,21,21,10],[2,21,21,21,14]];
 const countFont=[[14,31,17,17,31,14],[1,31,31],[25,29,21,21,23,18],[17,21,21,21,31,10],[7,7,4,4,31,31],[23,23,21,21,29,9],[14,31,21,21,29,8],[1,1,25,29,7,3],[10,31,21,21,31,10],[2,23,21,21,31,14]];
 const levelFont=mesoFont.map(cols=>Array.from({length:8},(_,x)=>{
@@ -64,9 +66,10 @@ export function scan({data,width,height}){
       const start=i;
       while(cols[i])i++;
       const glyph=cols.slice(start,i);
-      const ranks=font.map((g,n)=>[n,g.length===glyph.length?distance(g,glyph):Infinity]).sort((a,b)=>a[1]-b[1]);
+      const ranks=font.map((g,n)=>[n,Math.min(...[g,...(key==='meso'?(mesoVariants[n]||[]):[])].map(template=>template.length===glyph.length?distance(template,glyph):Infinity))]).sort((a,b)=>a[1]-b[1]);
       if(ranks[0][1]>tolerance||ranks[0][1]===ranks[1][1])return '';
-      if(ranks[0][1]>(key==='level'?5:0)&&!review.includes(key))review.push(key);
+      const uncertain=key==='meso'?ranks[0][1]>2||ranks[1][1]-ranks[0][1]<3:ranks[0][1]>(key==='level'?5:0);
+      if(uncertain&&!review.includes(key))review.push(key);
       text+=ranks[0][0];
     }
     return text;
@@ -101,11 +104,28 @@ export function scan({data,width,height}){
       const fragments=read(line.slice(75,137),smallFont,2,'solErdaFragment');
       if(fragments&&fragments.length<=6)values.solErdaFragment=fragments;
     }
-    const count=read(columns(x+8,y+15,6,5,210),countFont,2,'solErda');
-    if(count.length===1)values.solErda=count;
-    else {
-      const pair=read(columns(x+4,y+15,14,5,210),countFont,2,'solErda');
-      if(pair.length===2){values.solErda=pair;review.push('solErda')}
+    // Digits sit on an illustrated icon. Read each fixed-width cell separately
+    // instead of treating the bright pixels around the digits as more characters.
+    const countCell=(left)=>{
+      const cols=columns(left,y+15,6,5,210);
+      if(cols.length!==6)return null;
+      const scores=countFont.map((glyph,digit)=>{
+        const offset=Math.floor((6-glyph.length)/2);
+        const template=Array(6).fill(0);
+        glyph.forEach((col,i)=>{template[i+offset]=col});
+        return {digit,score:distance(template,cols)};
+      }).sort((a,b)=>a.score-b.score);
+      const best=scores[0],margin=scores[1].score-best.score;
+      return best.score<=3&&margin>=2?{...best,margin}:null;
+    };
+    const single=countCell(x+8),tens=countCell(x+4),ones=countCell(x+11);
+    const pair=tens&&tens.digit!==0&&ones?{value:String(tens.digit)+ones.digit,score:tens.score+ones.score}:null;
+    if(pair&&(!single||pair.score<single.score)){
+      values.solErda=pair.value;
+      if(pair.score>3)review.push('solErda');
+    }else if(single&&!pair){
+      values.solErda=String(single.digit);
+      if(single.score>2)review.push('solErda');
     }
   }
   // The HUD is anchored to the bottom edge, independently of the movable panels.
